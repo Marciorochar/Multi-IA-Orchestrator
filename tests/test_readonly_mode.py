@@ -145,7 +145,7 @@ def test_executor_sends_prompt_by_stdin_with_restrictions(tmp_path, monkeypatch)
     result = execute(fake_claude(tmp_path, reply()), tmp_path)
     record = json.loads((tmp_path / "record.json").read_text(encoding="utf-8"))
 
-    assert record["args"] == list(READONLY_ARGS)
+    assert record["args"] == [*READONLY_ARGS, "--model", "claude-sonnet-5-5"]
     for flag in ("--restricted", "--safe-mode", "--strict-mcp-config"):
         assert flag in record["args"]
     assert record["args"][record["args"].index("--tools") + 1] == "Read,Glob,Grep"

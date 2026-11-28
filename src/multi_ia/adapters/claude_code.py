@@ -9,18 +9,33 @@ import asyncio
 import hashlib
 import json
 import os
-import shutil
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
 from multi_ia.adapters.process_tree import ProcessTree
 from multi_ia.contracts import AgentRequest, AgentResult
+from multi_ia.tools import NO_CWD_SEARCH, find_tool
 
 READONLY_ARGS = (
     "--print", "--restricted", "--safe-mode", "--strict-mcp-config",
     "--tools", "Read,Glob,Grep", "--permission-mode", "dontAsk",
     "--no-session-persistence", "--output-format", "json",
 )
+
+# The model the read-only gate (scripts/gate_claude.py) was last run with.
+DEFAULT_MODEL = "claude-sonnet-5-5"
+# No leading dash and no shell characters: a .cmd launcher passes through cmd.exe.
+_MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+
+
+def validate_model(model: str | None) -> str:
+    if model is None:
+        return DEFAULT_MODEL
+    if type(model) is not str or not _MODEL_NAME.fullmatch(model):
+        raise ValueError("invalid_executor_model")
+    return model
+
 
 _PROMPT = """You are the read-only analyst in a supervised workflow.
 You can only read and search files in the current directory. Do not claim to
@@ -32,17 +47,23 @@ Instructions from the planner:
 
 
 def claude_command() -> list[str] | None:
-    executable = shutil.which("claude")
+    executable = find_tool("claude")
     return None if executable is None else [executable]
 
 
 def _environment() -> dict[str, str]:
     # Matches the tested configuration: the CLI uses the person's own login and
     # does not inherit settings from a surrounding Claude session.
-    return {
+    environment = {
         key: value for key, value in os.environ.items()
         if not key.upper().startswith(("CLAUDE", "ANTHROPIC"))
+        # The auditor's API key is none of the executor's business.
+        and key.upper() not in {"GEMINI_API_KEY", "GOOGLE_API_KEY"}
     }
+    # The CLI runs inside the project copy: nothing there may stand in for a
+    # program that a script launcher or the CLI itself looks up by name.
+    environment[NO_CWD_SEARCH] = "1"
+    return environment
 
 
 async def _drain(process: asyncio.subprocess.Process) -> None:
@@ -64,9 +85,12 @@ def _failed(code: str) -> AgentResult:
 
 
 class ClaudeCodeExecutor:
-    def __init__(self, workdir: str | Path, *, command: Sequence[str]) -> None:
+    def __init__(
+        self, workdir: str | Path, *, command: Sequence[str], model: str | None = None,
+    ) -> None:
         self.workdir = str(workdir)
         self.command = list(command)
+        self.model = validate_model(model)
 
     async def run(self, request: AgentRequest) -> AgentResult:
         instructions = request.payload.get("instructions")
@@ -74,7 +98,7 @@ class ClaudeCodeExecutor:
             return _failed("missing_instructions")
         try:
             process = await asyncio.create_subprocess_exec(
-                *self.command, *READONLY_ARGS,
+                *self.command, *READONLY_ARGS, "--model", self.model,
                 cwd=self.workdir, env=_environment(),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,

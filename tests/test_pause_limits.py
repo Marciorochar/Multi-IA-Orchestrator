@@ -207,7 +207,7 @@ def test_service_persists_the_extended_deadline(tmp_path):
 
         async def scenario():
             task = asyncio.create_task(service.start("r"))
-            return await resume_after(pause, task, 1.3)
+            return await resume_after(pause, task, 2.0)
 
         outcome = asyncio.run(scenario())
         record = store.load_limits("r")

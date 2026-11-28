@@ -12,6 +12,8 @@ import os
 import signal
 import subprocess
 
+from multi_ia.tools import system_tool
+
 
 def _windows_job(pid: int):
     """Return (kernel32, job handle) holding the process, or None on failure."""
@@ -102,7 +104,7 @@ class ProcessTree:
                 kernel.CloseHandle(job)
             elif self.process.returncode is None:
                 subprocess.run(
-                    ["taskkill", "/PID", str(self.process.pid), "/T", "/F"],
+                    [system_tool("taskkill"), "/PID", str(self.process.pid), "/T", "/F"],
                     capture_output=True, check=False, timeout=15,
                 )
         except (OSError, subprocess.SubprocessError):

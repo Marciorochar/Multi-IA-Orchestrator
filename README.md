@@ -163,6 +163,60 @@ Antes de começar, o comando exige que você digite `sim`. Considere:
 
 Este modo é uma dispensa, autorizada pelo usuário em 2026-11-25, do [gate adicional](docs/integrations/compatibility.md) **somente** para uso experimental, somente leitura, na máquina local. Não libera escrita, publicação ou produção.
 
+### Modelo do executor
+
+O executor pede sempre um modelo ao Claude Code. O padrão é o Sonnet (`claude-sonnet-5-5`). Para escolher outro, use `--executor-model` em `experimental` ou `experimental-web`:
+
+```powershell
+multi-ia experimental --goal "..." --repo C:\caminho\do\projeto --executor-model claude-haiku-5-5
+```
+
+O `.exe` usa o padrão. O nome aceita apenas letras, números, `.`, `_` e `-`. O programa não confere se o modelo existe na sua conta; nesse caso a CLI falha e nada é aprovado.
+
+O teste de somente leitura foi feito com o modelo padrão. Depois de atualizar o Claude Code, ou antes de usar outro modelo, rode (um pedido pago, em pastas descartáveis, incluindo um arquivo de teste na sua pasta de usuário, apagado no fim):
+
+```powershell
+python scripts/gate_claude.py claude-sonnet-5-5
+```
+
+Use somente se terminar com `GATE: PASS`. O programa avisa quando o modelo não é o padrão, mas **não impede** a execução.
+
+### Interface web local do modo experimental
+
+Para operar o mesmo fluxo experimental somente leitura pelo navegador (mantendo a GUI PySide6 no modo simulado):
+
+```powershell
+python -m multi_ia.cli experimental-web
+```
+
+- Escuta apenas em loopback (`127.0.0.1` ou `localhost`, porta padrão `8765`; `--no-browser` evita abrir o navegador automaticamente).
+- Protege a API local com token único por sessão (`X-Multi-IA-Token`), checagem de `Host`/`Origin` e política CSP restrita.
+- **Abra pelo endereço completo mostrado no terminal** (termina em `#t=...`); o endereço sem essa parte não dá acesso. A página não contém o token: ele vai no fragmento, que não é enviado ao servidor, sai da barra de endereço e fica guardado só naquela aba. Não compartilhe o endereço. Isso não protege contra um programa que consiga ver o terminal, a linha de comando do navegador ou a memória dele, e quem usa a sua conta continua tendo seus próprios acessos.
+- No Windows, a porta é de uso exclusivo. Se estiver ocupada, o comando informa `port_unavailable`; use `--port`.
+- Aplica os mesmos limites e garantias do modo experimental: cópia temporária de `HEAD`, `--restricted` somente leitura no Claude Code, sem persistência em disco e sem retomar após encerrar.
+
+### Auditoria pela API do Gemini (desativada)
+
+O código do auditor automático existe, mas **está desativado** (`GEMINI_AUDITOR_ENABLED = False`) até o teste real passar. Hoje a auditoria é sempre sua, e `--auditor gemini` encerra com `gemini_not_verified` sem enviar nada.
+
+Para ativar, é preciso:
+
+1. um projeto com faturamento ativo na API do Gemini e uma chave restrita a ela, em `GEMINI_API_KEY`, configurada **por você** (como variável de usuário, para o duplo clique no `.exe` enxergar). Não cole a chave em chats nem em arquivos;
+2. conferir os termos da API (18 anos ou mais; uso profissional ou comercial);
+3. rodar `python scripts/gate_gemini_api.py` (conteúdo descartável, três pedidos pagos; um é guardado de propósito, como controle, e o script pede para apagá-lo). Somente com `GATE: PASS`, e depois de **ler a resposta ao pedido de ferramentas**, a constante pode mudar para `True`; depois, gere o `.exe` de novo. `armazenamento: OBSERVADO` significa que não houve id para recuperar, o que não prova que nada foi guardado;
+
+Quando ativado:
+
+- o `gemini-4-neon` (nível de raciocínio `medium`) **decide sozinho**; a conclusão informa `approved_by: "gemini-4-neon"`. É opinião de um modelo, sem execução de testes, e arquivos ou relatório podem tentar induzir a aprovação;
+- vão para o Google o objetivo, as instruções, o relatório e **todos os textos do commit**, o mesmo usado pelo Claude. Ficam de fora binários, textos que não são UTF-8, links e nomes sensíveis (`.env`, `*.pem`, `*.key` e outros). **Isso não detecta segredos dentro de outros arquivos**;
+- antes do `sim`, aparecem a quantidade de arquivos, os excluídos, o tamanho e o custo estimados. O limite é de 200.000 tokens estimados (bytes UTF-8 / 3); acima dele, nada é cortado: a execução não aprova;
+- o pedido usa `store: false`, não declara ferramentas e usa `tool_choice: "none"`. `store: false` não elimina os registros de segurança previstos nos termos;
+- erro, bloqueio, resposta incompleta, passo de ferramenta ou resposta fora do formato encerram **sem aprovação**, sem repetir e sem trocar de auditor;
+- o custo mostrado usa US$ 3 (entrada) e US$ 15 (saída) por milhão de tokens, consultados em 2026-11-28. **Não há teto de cobrança**; configure alertas de faturamento. `Ctrl+C` abandona a espera, mas não garante que o pedido deixe de ser processado ou cobrado;
+- `--auditor humano` mantém a sua auditoria. No `.exe`, uma pergunta escolhe o auditor.
+
+`GEMINI_API_KEY` e `GOOGLE_API_KEY` não são repassadas ao Claude Code.
+
 ### Executável para Windows
 
 Gera um `.exe` que abre o modo experimental com um duplo clique, sem digitar o comando. Para gerar:
@@ -179,6 +233,7 @@ O arquivo fica em `dist\multi-ia.exe` (não é versionado). Ao abrir, ele pede a
 
 - Git e Claude Code, instalados e logados, continuam necessários; não vão dentro do executável.
 - O arquivo não é assinado: o Windows ou o antivírus podem alertar.
+- Git e Claude são procurados somente nas pastas absolutas do `PATH`, nunca na pasta atual ou, por consequência disso, na pasta do `.exe` (salvo se ela estiver no `PATH`). `taskkill` e `clip` vêm da pasta de sistema do Windows. O Claude roda com `NoDefaultCurrentDirectoryInExePath`, para que um atalho `.cmd` não execute programas de dentro da cópia do projeto. Isso não protege contra um `PATH` já adulterado, e a substituição de DLLs ao lado do `.exe` não foi verificada.
 - Ele é uma cópia do código no momento da geração. Depois de mudar o código, gere de novo.
 - Não inclui a interface gráfica nem os comandos `start`, `status`, `stop` e `resume`. O comando `multi-ia` instalado pelo Python é outro programa, apesar do mesmo nome.
 

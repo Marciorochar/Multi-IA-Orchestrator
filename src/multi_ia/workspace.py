@@ -9,6 +9,8 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from multi_ia.tools import git_executable
+
 
 @dataclass(frozen=True, slots=True)
 class _Lease:
@@ -67,7 +69,7 @@ class WorkspaceManager:
     @staticmethod
     def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
         return subprocess.run(
-            ["git", *args],
+            [git_executable(), *args],
             cwd=repo,
             env=git_environment(),
             check=check,

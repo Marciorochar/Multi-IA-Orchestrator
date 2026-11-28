@@ -6,8 +6,10 @@ import sys
 from pathlib import Path
 
 # Absolute imports only: the packaged executable runs this file as a script.
+from multi_ia import experimental
 from multi_ia.console import discard_pending_input
 from multi_ia.experimental import run_experimental
+from multi_ia.tools import git_executable
 from multi_ia.workspace import git_environment
 
 MAX_CYCLES = 3
@@ -37,7 +39,7 @@ def _repository_problem(answer: str) -> str | None:
         return "Pasta não encontrada."
     try:
         check = subprocess.run(
-            ["git", "rev-parse", "--verify", "HEAD"],
+            [git_executable(), "rev-parse", "--verify", "HEAD"],
             cwd=answer, env=git_environment(), capture_output=True, timeout=60,
         )
     except FileNotFoundError:
@@ -49,7 +51,7 @@ def _repository_problem(answer: str) -> str | None:
         return "A pasta precisa ser um repositório Git com pelo menos um commit."
     try:
         committed = subprocess.run(
-            ["git", "ls-tree", "-r", "--name-only", "HEAD", "--", "."],
+            [git_executable(), "ls-tree", "-r", "--name-only", "HEAD", "--", "."],
             cwd=answer, env=git_environment(), capture_output=True, timeout=60,
         )
     except (OSError, subprocess.SubprocessError):
@@ -77,6 +79,16 @@ def _ask_goal() -> str:
         _say("O objetivo não pode ficar vazio. (ou digite CANCELAR)")
 
 
+def _ask_auditor() -> str:
+    if not experimental.GEMINI_AUDITOR_ENABLED:
+        return "humano"
+    while True:
+        answer = _ask("Auditor: 1) Gemini (API paga, decide sozinho)  2) eu mesmo:")
+        if answer in {"1", "2"}:
+            return "gemini" if answer == "1" else "humano"
+        _say("Digite 1 ou 2. (ou digite CANCELAR)")
+
+
 def run_launcher(*, runner=run_experimental) -> int:
     try:
         _say("Multi-IA Orchestrator (experimental, somente leitura)")
@@ -84,8 +96,12 @@ def run_launcher(*, runner=run_experimental) -> int:
         goal = _ask_goal()
         if discard_pending_input():
             _say(f"Linhas extras coladas foram descartadas. Objetivo usado: {goal}")
+        auditor = _ask_auditor()
         _say()
-        return runner(goal, repo, max_cycles=MAX_CYCLES, max_seconds=MAX_SECONDS)
+        return runner(
+            goal, repo, max_cycles=MAX_CYCLES, max_seconds=MAX_SECONDS,
+            auditor=auditor,
+        )
     except (_Stop, KeyboardInterrupt):
         _say("\nEncerrado.")
         return 2

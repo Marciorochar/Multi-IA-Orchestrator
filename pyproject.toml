@@ -12,6 +12,9 @@ build = ["pyinstaller>=6.15"]
 multi-ia = "multi_ia.cli:entrypoint"
 multi-ia-gui = "multi_ia.gui.app:entrypoint"
 
+[tool.setuptools.package-data]
+multi_ia = ["web_ui.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

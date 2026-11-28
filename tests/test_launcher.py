@@ -34,7 +34,7 @@ class Runner:
     def __init__(self, code=7, error=None):
         self.calls, self.code, self.error = [], code, error
 
-    def __call__(self, goal, repo, *, max_cycles, max_seconds):
+    def __call__(self, goal, repo, *, max_cycles, max_seconds, auditor):
         self.calls.append((goal, repo, max_cycles, max_seconds))
         if self.error:
             raise self.error

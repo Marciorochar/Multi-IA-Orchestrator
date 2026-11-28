@@ -10,6 +10,7 @@ from typing import TextIO
 
 from multi_ia.console import discard_pending_input, interruptible
 from multi_ia.contracts import AgentRequest, AgentResult
+from multi_ia.tools import system_tool
 
 END = "FIM"
 CANCEL = "CANCELAR"
@@ -25,7 +26,9 @@ def copy_to_clipboard(text: str) -> bool:
         return False
     try:
         # clip.exe detects UTF-16 by its byte order mark.
-        subprocess.run(["clip"], input=text.encode("utf-16"), check=True, timeout=10)
+        subprocess.run(
+            [system_tool("clip")], input=text.encode("utf-16"), check=True, timeout=10,
+        )
     except (OSError, subprocess.SubprocessError):
         return False
     return True
