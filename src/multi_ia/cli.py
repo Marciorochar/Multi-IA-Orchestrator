@@ -8,11 +8,13 @@ from contextlib import closing
 from collections.abc import Sequence
 
 from multi_ia.engine import OrchestratorState
+from multi_ia.experimental import run_experimental
 from multi_ia.service import ExecutionService
 from multi_ia.policies import ExecutionPolicy
 from multi_ia.store import RunStore
 from multi_ia.security import redact
 from multi_ia.paths import default_db_path, prepare_db_path
+from multi_ia.web import run_experimental_web
 
 
 def _execute(args: argparse.Namespace, *, resume: bool = False) -> int:
@@ -78,6 +80,43 @@ def build_parser() -> argparse.ArgumentParser:
     stop.add_argument("--run-id", required=True)
     stop.add_argument("--db", default=str(default_db_path()))
 
+    experimental = subparsers.add_parser(
+        "experimental", help="real tools, read-only, operated from the terminal",
+    )
+    experimental.add_argument("--goal", required=True)
+    experimental.add_argument("--repo", required=True)
+    experimental.add_argument(
+        "--auditor", choices=("gemini", "humano"),
+        help="gemini uses the paid API and decides alone; humano is you",
+    )
+    experimental.add_argument(
+        "--executor-model", help="Claude model for the executor (default: Sonnet)",
+    )
+    experimental.add_argument("--max-cycles", type=int, default=3)
+    experimental.add_argument(
+        "--max-seconds", type=float, default=900,
+        help="agent time limit; time waiting for your replies is not counted",
+    )
+
+    experimental_web = subparsers.add_parser(
+        "experimental-web", help="local browser interface for the experimental read-only mode",
+    )
+    experimental_web.add_argument("--host", default="127.0.0.1")
+    experimental_web.add_argument("--port", type=int, default=8765)
+    experimental_web.add_argument("--no-browser", action="store_true")
+    experimental_web.add_argument(
+        "--auditor", choices=("gemini", "humano"),
+        help="gemini uses the paid API and decides alone; humano is you",
+    )
+    experimental_web.add_argument(
+        "--executor-model", help="Claude model for the executor (default: Sonnet)",
+    )
+    experimental_web.add_argument("--max-cycles", type=int, default=3)
+    experimental_web.add_argument(
+        "--max-seconds", type=float, default=900,
+        help="agent time limit; time waiting for your replies is not counted",
+    )
+
     return parser
 
 
@@ -88,12 +127,35 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _execute(args)
     if args.command == "resume":
         return _execute(args, resume=True)
+    if args.command == "experimental":
+        return run_experimental(
+            args.goal, args.repo,
+            max_cycles=args.max_cycles, max_seconds=args.max_seconds,
+            auditor=args.auditor, executor_model=args.executor_model,
+        )
+    if args.command == "experimental-web":
+        return run_experimental_web(
+            host=args.host,
+            port=args.port,
+            open_browser=not args.no_browser,
+            max_cycles=args.max_cycles,
+            max_seconds=args.max_seconds,
+            auditor=args.auditor,
+            executor_model=args.executor_model,
+        )
 
     try:
         with closing(RunStore(prepare_db_path(args.db))) as store:
             if args.command == "stop":
-                store.request_stop(args.run_id)
-                payload, code = {"run_id": args.run_id, "state": "stop_requested"}, 0
+                if store.load_checkpoint(args.run_id) is None:
+                    # Recording it would silently cancel a later run with this ID.
+                    payload, code = {
+                        "run_id": args.run_id, "state": "unknown",
+                        "reason": "run_not_found",
+                    }, 1
+                else:
+                    store.request_stop(args.run_id)
+                    payload, code = {"run_id": args.run_id, "state": "stop_requested"}, 0
             else:
                 checkpoint = store.load_checkpoint(args.run_id)
                 if checkpoint is None:

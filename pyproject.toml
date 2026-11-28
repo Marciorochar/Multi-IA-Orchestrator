@@ -6,10 +6,14 @@ requires-python = ">=3.12"
 
 [project.optional-dependencies]
 gui = ["PySide6>=6.11,<7"]
+build = ["pyinstaller>=6.15"]
 
 [project.scripts]
 multi-ia = "multi_ia.cli:entrypoint"
 multi-ia-gui = "multi_ia.gui.app:entrypoint"
+
+[tool.setuptools.package-data]
+multi_ia = ["web_ui.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
